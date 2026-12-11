@@ -669,7 +669,9 @@ pub fn run(app: &mut PhotocraftApp, ui: &mut egui::Ui) {
     raw_options_ui::poll(app);
     alerts::feed_restored_warning(app, ui.ctx());
     find_replace_ui::show(app, ui.ctx());
+    crate::subject_model_ui::feed(app);
     app.framework.dialogs.run(ui);
+    crate::subject_model_ui::take(app);
     take_results(app, &ui.ctx().clone());
 }
 

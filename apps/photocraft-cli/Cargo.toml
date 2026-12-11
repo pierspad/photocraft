@@ -30,6 +30,7 @@ name = "gpu_bench"
 required-features = ["gpu"]
 
 [dependencies]
+photocraft-ml = { workspace = true }
 photocraft-automation = { path = "../../crates/automation" }
 # The suite's AI-MCP flag (`craft::automation::agents::mcp_flag`): `mcp` reaches the open window only with it.
 craft = { workspace = true, features = ["automation-agents"] }

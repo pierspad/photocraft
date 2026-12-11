@@ -1,6 +1,18 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 fn main() {
+    #[cfg(not(target_arch = "wasm32"))]
+    if std::env::args_os().nth(1).is_some_and(|s| s == photocraft_ml::WORKER_FLAG) {
+        let code = match photocraft_ml::worker_main() {
+            Ok(()) => 0,
+            Err(e) => {
+                eprintln!("{e}");
+                1
+            }
+        };
+        std::process::exit(code);
+    }
+
     // May re-execute this process with glibc tuned to return freed document memory (#8743).
     photocraft_engine::malloc_tuning::apply();
     // The git commit of a dev build's checkout, for `--version` (build.rs, #5247). Before `run`:

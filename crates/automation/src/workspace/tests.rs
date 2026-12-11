@@ -1832,3 +1832,11 @@ fn lens_profile_file_paths_are_ambient_reads() {
     assert!(authorize_engine_command("filter.lensCorrection", &serde_json::json!({"profilePath": ""})).is_ok());
     assert!(authorize_engine_command("filter.lensCorrection", &serde_json::json!({"profileXml": "<CameraProfiles/>"})).is_ok());
 }
+
+#[test]
+fn model_setup_cannot_write_application_storage_through_untrusted_automation() {
+    for id in ["models.subject.install", "models.subject.remove", "models.subject.choose"] {
+        assert!(authorize_engine_command(id, &serde_json::json!({})).is_err());
+    }
+    assert!(authorize_engine_command("models.subject.status", &serde_json::json!({})).is_ok());
+}

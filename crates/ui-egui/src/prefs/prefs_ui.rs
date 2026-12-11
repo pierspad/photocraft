@@ -19,6 +19,7 @@ use crate::PhotocraftApp;
 /// Shell runtime state for preferences, autosave and snapping (not serialised).
 #[derive(Default)]
 pub struct Runtime {
+    pub(crate) subject_models_skip: bool,
     loaded: bool,
     recovery_started: bool,
     recovery_queue: VecDeque<crate::Recoverable>,

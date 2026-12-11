@@ -107,6 +107,9 @@ fn fills_opaque(l: &Layer, area: Rect, ctl: &Interrupt) -> std::result::Result<b
 }
 
 fn run(s: &mut Session, p: &Value) -> Result<Value> {
+    crate::subject_model_cmds::validate(p, CMD)?;
+    #[cfg(not(target_arch = "wasm32"))]
+    let runtime = crate::subject_model_cmds::resolve(s, p)?;
     let id = layer_param(s, p)?;
     let doc = &s.active().ok_or(EngineError::NoDocument)?.doc;
     let layer = doc.layer(id).ok_or(EngineError::NoLayer(id))?;
@@ -115,16 +118,33 @@ fn run(s: &mut Session, p: &Value) -> Result<Value> {
     let refine = p.get("refine").and_then(Value::as_bool).unwrap_or(true);
     let canvas = doc.bounds();
     let area = subject_area(layer, canvas, sample_all);
+    #[cfg(not(target_arch = "wasm32"))]
+    let cpu = p.get("device").and_then(Value::as_str) == Some("cpu");
     let view_before = crate::channel_cmds::view_before_step(s);
     crate::jobs::edit_job_then(
         s,
         "Remove Background",
         move |doc, _, ctx| {
             // Cancel reaches the min cuts inside Select Subject, so Esc doesn't wait for them.
-            let found = ctx
-                .stage(0.1, 0.6, "Finding subject", |ctl| with_doc_sampler(doc, Some(id), sample_all, |smp, doc| find_subject(doc, id, smp, area, canvas, ctl)))
-                .map_err(|_| EngineError::Cancelled)?;
-            let (region, exact) = found.ok_or_else(|| EngineError::Other("no subject found".into()))?;
+            #[cfg(not(target_arch = "wasm32"))]
+            let neural = if let Some(runtime) = &runtime {
+                Some(with_doc_sampler(doc, Some(id), sample_all, |smp, doc| crate::subject_model_cmds::find_in(runtime, smp, doc, area, cpu, ctx))?)
+            } else {
+                None
+            };
+            #[cfg(target_arch = "wasm32")]
+            let neural: Option<(Option<Region>, Value)> = None;
+            let (region, exact, metadata) = if let Some((region, metadata)) = neural {
+                (region.ok_or_else(|| EngineError::Other("no subject found".into()))?, true, metadata)
+            } else {
+                let found = ctx
+                    .stage(0.1, 0.6, "Finding subject", |ctl| {
+                        with_doc_sampler(doc, Some(id), sample_all, |smp, doc| find_subject(doc, id, smp, area, canvas, ctl))
+                    })
+                    .map_err(|_| EngineError::Cancelled)?;
+                let (region, exact) = found.ok_or_else(|| EngineError::Other("no subject found".into()))?;
+                (region, exact, json!({"engine":"classical"}))
+            };
             let mut surface = matting::region_surface(&region);
             if ctx.cancelled() {
                 return Err(EngineError::Cancelled);
@@ -143,11 +163,15 @@ fn run(s: &mut Session, p: &Value) -> Result<Value> {
             doc.layer_mut(id).ok_or(EngineError::NoLayer(id))?.mask = Some(mask);
             doc.selection = None;
             let b = surface.content_bounds();
-            Ok([b.x0, b.y0, b.width() as i32, b.height() as i32])
+            Ok(([b.x0, b.y0, b.width() as i32, b.height() as i32], metadata))
         },
-        move |s, bounds| {
+        move |s, (bounds, metadata)| {
             target_new_mask(s, id, view_before);
-            Ok(json!({ "layer": id.0, "bounds": bounds }))
+            let mut result = json!({ "layer": id.0, "bounds": bounds });
+            if let (Some(out), Some(meta)) = (result.as_object_mut(), metadata.as_object()) {
+                out.extend(meta.clone());
+            }
+            Ok(result)
         },
     )
 }
@@ -168,7 +192,7 @@ pub fn specs() -> Vec<CommandSpec> {
         label: "Remove Background",
         menu: &[],
         shortcut: None,
-        params: r##"{"layer":id?,"sampleAllLayers":bool=false,"refine":bool=true} → {layer,bounds} (adds a layer mask from Select Subject; the Background becomes a normal layer)"##,
+        params: r##"{"layer":id?,"sampleAllLayers":bool=false,"refine":bool=true,"engine":"auto|model|classical","device":"auto|cpu"} → {layer,bounds} (adds a layer mask from Select Subject; the Background becomes a normal layer)"##,
         enabled,
         run,
         journal: true,

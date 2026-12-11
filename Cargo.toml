@@ -39,6 +39,7 @@ photocraft-vector = { path = "crates/vector" }
 photocraft-format = { path = "crates/format" }
 photocraft-automation = { path = "crates/automation" }
 photocraft-plugins = { path = "crates/plugins" }
+photocraft-ml = { path = "crates/ml" }
 photocraft-engine = { path = "crates/engine" }
 photocraft-engine-core = { path = "crates/engine-core" }
 photocraft-engine-paint = { path = "crates/engine-paint" }

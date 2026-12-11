@@ -153,3 +153,7 @@ longer used or shipped.
 Mac Nightly metadata tests (`packaging/macos/nightly_plist_tests.py`) generate plist dictionaries and owned sentinel bytes from this repository's app-owned Info.plist template. They use no native binaries, signing credentials, external products or archives; @skylartaylor.
 
 Windows nightly signing-policy tests generate dummy environment values, signature-status objects and owned sentinel bytes. They never contain signing material or invoke a compiler, signing tool or network; @skylartaylor.
+
+## Optional local subject selection
+
+BiRefNet Lite and Complete weights (Zheng Peng and BiRefNet contributors), CoderViking's efficient Lite ONNX export and wonfy's Complete WebGPU ONNX export: MIT. ONNX Runtime and native WebGPU execution provider: Microsoft and contributors, MIT with bundled third-party notices. Exact revisions, hashes, native archive sources and distribution behavior are in [local subject selection](docs/local-subject-selection.md) and `crates/ml/src/native_assets.rs`. Weight license is in `crates/ml/licenses/BiRefNet-LICENSE.txt`; installer preserves runtime notices alongside downloaded files. Rust bindings `ort`: MIT/Apache-2.0. Model store and verified-download code adapted from upstream PhotoCraft PR #8231 at `4b5a490f0cf6011d0f5a7503cba86910275566b1`, under PhotoCraft's license.

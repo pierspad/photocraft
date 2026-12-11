@@ -24,6 +24,7 @@ photocraft-engine-vector = { workspace = true }
 
 # What tests/ and examples/ use.
 [dev-dependencies]
+photocraft-ml = { workspace = true }
 craft-affinity = { workspace = true, features = ["synth"] }
 craft-cms = { workspace = true }
 craft-develop-model = { workspace = true }

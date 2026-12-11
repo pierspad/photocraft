@@ -244,3 +244,5 @@ Original src/avx2/fdct.rs opening notice
  * Based on the x86 SIMD extension for IJG JPEG library
  * Copyright (C) 1999-2006, MIYASAKA Masaru.
  */
+
+Optional local subject selection: BiRefNet Lite and Complete (MIT), CoderViking Lite and wonfy Complete ONNX exports (MIT), ONNX Runtime and native WebGPU provider (MIT, bundled third-party notices), ort Rust bindings (MIT/Apache-2.0). Model/native assets download separately; their license notices are preserved in application model storage. See docs/local-subject-selection.md for sources and pinned revisions. Model store/download routines adapted from PhotoCraft PR #8231.

@@ -1084,6 +1084,9 @@ pub struct SubjectCache {
     /// The sampled layer; `None` = the composite.
     target: Option<LayerId>,
     region: Option<std::sync::Arc<Region>>,
+    model: Option<photocraft_ml::Model>,
+    cpu: bool,
+    metadata: Value,
 }
 
 impl SubjectCache {
@@ -1096,24 +1099,76 @@ impl SubjectCache {
 }
 
 fn select_subject(s: &mut Session, p: &Value) -> Result<Value> {
-    // The selected layer's pixels; the composite only when no pixel layer is selected.
+    crate::subject_model_cmds::validate(p, "select.subject")?;
     let all_layers = b(p, "sampleAllLayers", false);
+    let selection_mode = mode(p, "replace");
+    let device = p.get("device").and_then(Value::as_str).unwrap_or("auto");
+    if !["auto", "cpu"].contains(&device) {
+        return Err(bad("select.subject", "device must be auto or cpu"));
+    }
+    let cpu = device == "cpu";
+    #[cfg(not(target_arch = "wasm32"))]
+    let runtime = crate::subject_model_cmds::resolve(s, p)?;
+    #[cfg(not(target_arch = "wasm32"))]
+    let model = runtime.as_ref().map(|r| r.model());
+    #[cfg(target_arch = "wasm32")]
+    let model = None;
     let d = s.active().ok_or(EngineError::NoDocument)?;
-    // What `with_doc_sampler` samples: the active layer's pixels, else the composite.
     let target = d.active_layer.filter(|id| !all_layers && d.doc.layer(*id).and_then(Layer::surface).is_some());
     let c = s.slot_or_default::<SubjectCache>();
-    let hit = c.target == target && c.doc.upgrade().is_some_and(|old| crate::layer_multi_cmds::same_pixels(&old, &d.doc));
-    let region = if hit {
-        c.region.clone()
-    } else {
-        let doc = std::sync::Arc::clone(&d.doc);
-        let region = with_doc_sampler(&doc, d.active_layer, all_layers, |smp, doc| subject::select_subject(smp, doc.bounds())).map(std::sync::Arc::new);
-        *s.slot_or_default_mut::<SubjectCache>() = SubjectCache { doc: std::sync::Arc::downgrade(&doc), doc_id: Some(doc.id), target, region: region.clone() };
-        region
-    };
-    let out = apply(s, "Select Subject", region.as_deref(), mode(p, "replace"))?;
-    // Follow the document past the selection edit just made (same pixels), so a short history
-    // dropping the older state doesn't turn the next repeat into a miss.
+    let hit = c.target == target && c.model == model && c.cpu == cpu && c.doc.upgrade().is_some_and(|old| crate::layer_multi_cmds::same_pixels(&old, &d.doc));
+    if hit {
+        let region = c.region.clone();
+        let metadata = c.metadata.clone();
+        let mut out = apply(s, "Select Subject", region.as_deref(), selection_mode)?;
+        follow_subject_cache(s);
+        merge_subject_metadata(&mut out, metadata, true);
+        return Ok(out);
+    }
+    let doc = std::sync::Arc::clone(&d.doc);
+    let work_doc = std::sync::Arc::clone(&doc);
+    let layer = d.active_layer;
+    crate::jobs::run(
+        s,
+        "Select Subject",
+        true,
+        move |ctx| {
+            #[cfg(not(target_arch = "wasm32"))]
+            if let Some(runtime) = runtime {
+                return with_doc_sampler(&work_doc, layer, all_layers, |smp, doc| crate::subject_model_cmds::find(&runtime, smp, doc, cpu, ctx))
+                    .map(|(r, m)| (r.map(std::sync::Arc::new), m));
+            }
+            let region = ctx
+                .stage(0.1, 0.95, "Finding subject", |ctl| {
+                    with_doc_sampler(&work_doc, layer, all_layers, |smp, doc| subject::select_subject_with(smp, doc.bounds(), ctl))
+                })
+                .map_err(|_| EngineError::Cancelled)?;
+            Ok((region.map(std::sync::Arc::new), json!({"engine":"classical"})))
+        },
+        move |s, (region, metadata)| {
+            *s.slot_or_default_mut::<SubjectCache>() = SubjectCache {
+                doc: std::sync::Arc::downgrade(&doc),
+                doc_id: Some(doc.id),
+                target,
+                region: region.clone(),
+                model,
+                cpu,
+                metadata: metadata.clone(),
+            };
+            let mut out = apply(s, "Select Subject", region.as_deref(), selection_mode)?;
+            follow_subject_cache(s);
+            merge_subject_metadata(&mut out, metadata, false);
+            Ok(out)
+        },
+    )
+}
+fn merge_subject_metadata(out: &mut Value, metadata: Value, cached: bool) {
+    if let (Some(out), Some(metadata)) = (out.as_object_mut(), metadata.as_object()) {
+        out.extend(metadata.clone());
+        out.insert("cached".into(), json!(cached));
+    }
+}
+fn follow_subject_cache(s: &mut Session) {
     let cache = s.slot_or_default::<SubjectCache>();
     let follow = s
         .active()
@@ -1122,7 +1177,6 @@ fn select_subject(s: &mut Session, p: &Value) -> Result<Value> {
     if let Some(doc) = follow {
         s.slot_or_default_mut::<SubjectCache>().doc = doc;
     }
-    Ok(out)
 }
 
 fn focus_area(s: &mut Session, p: &Value) -> Result<Value> {
@@ -1328,7 +1382,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "select.subject",
             "Subject",
             ["Select"],
-            r##"{"sampleAllLayers":bool=false,"mode":"replace|add|subtract|intersect"="replace"} (samples the selected layer; the composite when no pixel layer is selected)"##,
+            r##"{"sampleAllLayers":bool=false,"mode":"replace|add|subtract|intersect"="replace","engine":"auto|model|classical"="auto","device":"auto|cpu"="auto"} (local model when configured and installed, otherwise built-in; model explicitly requires setup; samples the selected layer or the composite)"##,
             has_doc,
             select_subject
         ),

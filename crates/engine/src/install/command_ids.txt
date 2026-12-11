@@ -1038,3 +1038,10 @@ curves.presets.list
 curves.presets.save
 curves.presets.load
 curves.presets.delete
+models.subject.choose
+models.subject.configure
+models.subject.status
+models.subject.manage
+models.subject.install
+models.subject.unload
+models.subject.remove

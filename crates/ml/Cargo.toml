@@ -1,0 +1,17 @@
+[package]
+name = "photocraft-ml"
+description = "Optional local subject segmentation with native ONNX inference"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+[lints]
+workspace = true
+[dependencies]
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-22"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] }
+tokio = { version = "1", features = ["rt", "net", "time"] }
+sha2 = "0.10.9"
+zip = { version = "9.5.1", default-features = false, features = ["deflate"] }
